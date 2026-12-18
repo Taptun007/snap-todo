@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   build:
+    # Only the repository owner may build/publish updates.
+    if: github.actor == 'Taptun007' && github.repository_owner == 'Taptun007'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +27,26 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Decode release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Missing KEYSTORE_BASE64 secret — refusing to publish an unupdatable debug-signed APK." >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/snap-todo.jks"
+          echo "SNAP_KEYSTORE=$RUNNER_TEMP/snap-todo.jks" >> "$GITHUB_ENV"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
 
-      - name: Build debug APK
+      - name: Build APK (stable signing key)
+        env:
+          SNAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SNAP_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SNAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Publish GitHub release
@@ -37,10 +54,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk snap-todo.apk
-          VERSION="v1.0.${{ github.run_number }}"
+          VERSION="v1.1.${{ github.run_number }}"
           gh release create "$VERSION" snap-todo.apk \
             --title "Snap Todo $VERSION" \
             --notes "Auto-built APK from commit ${{ github.sha }}.
+
+          What's new:
+          - Tasks now pick up dates (not just times) from photos, and date/time reminders notify you.
+          - Widgets rebuilt with a native home-screen widget that shows in every launcher's widget picker, plus a one-tap 'pin widget' button in the app.
+          - Priority removed everywhere.
+
+          If you installed an earlier build, uninstall it once (old builds used a different signing key), then install this and all future updates will install straight over it.
 
           Download \`snap-todo.apk\` and install on Android 8.0+ (enable 'Install unknown apps' if asked).
 

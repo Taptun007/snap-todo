@@ -1,5 +1,7 @@
 package com.example.todofromimage.ai
 
+import com.example.todofromimage.util.cleanDate
+import com.example.todofromimage.util.cleanTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -16,17 +18,17 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.time.LocalDate
+import java.time.format.TextStyle
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 @Serializable
 data class TaskDraft(
     val title: String,
+    val date: String? = null,
     val time: String? = null,
-    val emoji: String = "✅",
-    val priority: Int = 1
+    val emoji: String = "✅"
 )
 
 @Serializable
@@ -50,11 +52,11 @@ private const val SYSTEM_PROMPT = """
 You are a task extractor. Read the image and extract the most important actionable to-do items.
 Rules:
 - Return ONLY a JSON array. No markdown, no explanation, no code fences.
-- Each item: {"title": string, "time": string, "emoji": string, "priority": number}
+- Each item: {"title": string, "date": string, "time": string, "emoji": string}
 - "title": short and actionable, max 6 words, start with a verb.
+- "date": the calendar date of the task as "YYYY-MM-DD". If the image shows a weekday, a day of the month, or a relative word like "tomorrow" or "next Monday", resolve it using today's date given in the message. If the task has no determinable date, use "".
 - "time": 24-hour "HH:mm" if a specific time is visible in the image, otherwise "".
 - "emoji": exactly ONE emoji that best represents the task.
-- "priority": 1 = must do first / most important, 2 = important, 3 = nice to have.
 - Max 10 items. Skip logos, decoration, headers and anything not actionable.
 - If there is nothing actionable, return [].
 """
@@ -94,6 +96,10 @@ class OpenRouter(private val apiKey: String) {
 
     suspend fun extractTasks(base64Jpeg: String, model: String): List<TaskDraft> =
         withContext(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val weekday = today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)
+            val userText = "Extract the actionable to-do items from this image. Today is $today ($weekday)."
+
             val body = buildJsonObject {
                 put("model", model)
                 put("temperature", 0.2)
@@ -107,7 +113,7 @@ class OpenRouter(private val apiKey: String) {
                         putJsonArray("content") {
                             addJsonObject {
                                 put("type", "text")
-                                put("text", "Extract the actionable to-do items from this image.")
+                                put("text", userText)
                             }
                             addJsonObject {
                                 put("type", "image_url")
@@ -152,23 +158,11 @@ class OpenRouter(private val apiKey: String) {
             .map {
                 it.copy(
                     title = it.title.trim().take(80),
-                    time = normalizeTime(it.time),
-                    emoji = it.emoji.take(4).ifBlank { "✅" },
-                    priority = it.priority.coerceIn(1, 3)
+                    date = cleanDate(it.date),
+                    time = cleanTime(it.time),
+                    emoji = it.emoji.take(4).ifBlank { "✅" }
                 )
             }
             .take(12)
-    }
-
-    private fun normalizeTime(raw: String?): String? {
-        val value = raw?.trim()?.uppercase(Locale.US)?.replace(".", "").orEmpty()
-        if (value.isEmpty()) return null
-        for (pattern in listOf("h:mm a", "h a", "HH:mm", "H:mm")) {
-            runCatching {
-                val time = LocalTime.parse(value, DateTimeFormatter.ofPattern(pattern, Locale.US))
-                return time.format(DateTimeFormatter.ofPattern("HH:mm"))
-            }
-        }
-        return null
     }
 }

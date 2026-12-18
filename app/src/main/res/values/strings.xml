@@ -4,4 +4,5 @@
     <string name="widget_name">Snap Todo</string>
     <string name="lockscreen_widget_name">Snap Todo Lock Screen</string>
     <string name="widget_description">Your AI-extracted tasks at a glance</string>
+    <string name="notification_channel_name">Task reminders</string>
 </resources>

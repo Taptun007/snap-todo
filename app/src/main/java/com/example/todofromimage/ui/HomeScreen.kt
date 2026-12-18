@@ -1,14 +1,16 @@
 package com.example.todofromimage.ui
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,18 +28,14 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -45,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.todofromimage.data.TodoEntity
 import com.example.todofromimage.theme.Palette
+import com.example.todofromimage.util.scheduleLabel
+import com.example.todofromimage.widget.TodoWidgetProvider
 
 @Composable
 fun HomeScreen(
@@ -54,10 +54,9 @@ fun HomeScreen(
     onSettings: () -> Unit
 ) {
     val tasks by vm.tasks.collectAsStateWithLifecycle()
-    var filter by remember { mutableStateOf<Int?>(null) }
-
-    val pending = tasks.filter { !it.done }
-    val visible = tasks.filter { filter == null || it.priority == filter }
+    val context = LocalContext.current
+    val pending = tasks.count { !it.done }
+    val done = tasks.count { it.done }
 
     Scaffold(
         containerColor = palette.bg,
@@ -79,7 +78,14 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp)
         ) {
-            item { TopBar(title = null, palette = palette, onSettings = onSettings) }
+            item {
+                TopBar(
+                    title = null,
+                    palette = palette,
+                    onSettings = onSettings,
+                    onWidget = { requestPinWidget(context) }
+                )
+            }
 
             item {
                 Text(
@@ -92,21 +98,19 @@ fun HomeScreen(
             }
 
             item {
-                PriorityCards(
-                    pending = pending,
-                    palette = palette,
-                    selected = filter,
-                    onSelect = { filter = if (filter == it) null else it }
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatChip("$pending to do", palette.primary, palette.onAccent, Modifier.weight(1f))
+                    StatChip("$done done", palette.surface, palette.onBg, Modifier.weight(1f))
+                }
             }
 
-            item { SectionLabel("Today's Tasks", palette) }
+            item { SectionLabel("Your Tasks", palette) }
 
-            if (visible.isEmpty()) {
+            if (tasks.isEmpty()) {
                 item { EmptyState(palette, onAdd) }
             }
 
-            items(visible, key = { it.id }) { task ->
+            items(tasks, key = { it.id }) { task ->
                 TaskRow(
                     task = task,
                     palette = palette,
@@ -119,94 +123,15 @@ fun HomeScreen(
 }
 
 @Composable
-private fun PriorityCards(
-    pending: List<TodoEntity>,
-    palette: Palette,
-    selected: Int?,
-    onSelect: (Int) -> Unit
-) {
-    fun count(priority: Int) = pending.count { it.priority == priority }
-
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PriorityCard(
-            title = "First\nPriority",
-            count = count(1),
-            color = palette.primary,
-            onAccent = palette.onAccent,
-            selected = selected == 1,
-            modifier = Modifier
-                .weight(1f)
-                .height(148.dp),
-            onClick = { onSelect(1) }
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PriorityCard(
-                title = "Second Priority",
-                count = count(2),
-                color = palette.secondary,
-                onAccent = palette.onAccent,
-                selected = selected == 2,
-                modifier = Modifier.height(68.dp),
-                onClick = { onSelect(2) }
-            )
-            PriorityCard(
-                title = "Third Priority",
-                count = count(3),
-                color = palette.tertiary,
-                onAccent = palette.onAccent,
-                selected = selected == 3,
-                modifier = Modifier.height(68.dp),
-                onClick = { onSelect(3) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun PriorityCard(
-    title: String,
-    count: Int,
-    color: androidx.compose.ui.graphics.Color,
-    onAccent: androidx.compose.ui.graphics.Color,
-    selected: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit
-) {
-    Column(
+private fun StatChip(text: String, background: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(color)
-            .then(
-                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(20.dp))
-                else Modifier
-            )
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .height(52.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(background),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(onAccent.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = "≡", color = onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
-        Column {
-            Text(
-                text = title,
-                color = onAccent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                lineHeight = 17.sp
-            )
-            Text(
-                text = "$count task${if (count == 1) "" else "s"}",
-                color = onAccent.copy(alpha = 0.65f),
-                fontSize = 11.sp
-            )
-        }
+        Text(text = text, color = content, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
 }
 
@@ -230,9 +155,10 @@ private fun TaskRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = task.time ?: "Anytime",
-                color = palette.onBg.copy(alpha = 0.55f),
-                fontSize = 11.sp
+                text = scheduleLabel(task.date, task.time),
+                color = if (task.date != null || task.time != null) palette.secondary else palette.onBg.copy(alpha = 0.45f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = task.title,
@@ -292,5 +218,19 @@ private fun EmptyState(palette: Palette, onAdd: () -> Unit) {
             color = palette.onBg.copy(alpha = 0.55f),
             fontSize = 12.sp
         )
+    }
+}
+
+/** Pins the widget straight to the home screen (Android 8+), or explains where to find it. */
+private fun requestPinWidget(context: Context) {
+    val manager = AppWidgetManager.getInstance(context)
+    if (manager.isRequestPinAppWidgetSupported) {
+        manager.requestPinAppWidget(ComponentName(context, TodoWidgetProvider::class.java), null, null)
+    } else {
+        Toast.makeText(
+            context,
+            "Long-press your home screen → Widgets → Snap Todo",
+            Toast.LENGTH_LONG
+        ).show()
     }
 }

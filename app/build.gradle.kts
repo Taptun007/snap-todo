@@ -13,11 +13,26 @@ android {
         applicationId = "com.example.todofromimage"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
+    }
+
+    val keystorePath = System.getenv("SNAP_KEYSTORE")
+    signingConfigs {
+        if (!keystorePath.isNullOrBlank()) {
+            create("stable") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SNAP_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SNAP_KEY_ALIAS")
+                keyPassword = System.getenv("SNAP_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (!keystorePath.isNullOrBlank()) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -59,9 +74,6 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-
-    implementation("androidx.glance:glance:1.1.0")
-    implementation("androidx.glance:glance-appwidget:1.1.0")
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 

@@ -1,180 +1,186 @@
 package com.example.todofromimage.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
-import androidx.glance.action.actionStartActivity
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.CheckBox
-import androidx.glance.appwidget.CheckboxDefaults
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 import com.example.todofromimage.MainActivity
+import com.example.todofromimage.R
 import com.example.todofromimage.TodoApp
 import com.example.todofromimage.data.TodoEntity
 import com.example.todofromimage.theme.Palette
 import com.example.todofromimage.theme.Palettes
+import com.example.todofromimage.util.scheduleLabel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-private val TaskIdKey = ActionParameters.Key<Long>("taskId")
+private const val ACTION_TOGGLE_TASK = "com.example.todofromimage.action.TOGGLE_TASK"
+private const val EXTRA_TASK_ID = "widget_task_id"
 
-class TodoWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val app = context.applicationContext as TodoApp
-        val palette = Palettes.byId(app.settings.current().themeId)
-        val tasks = app.repo.pending(limit = 6)
-        provideContent { WidgetBody(tasks, palette, compact = false) }
+/** Classic RemoteViews widget so it shows up in every launcher's widget picker. */
+open class BaseTodoWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        refreshAsync(context)
     }
-}
 
-class TodoLockScreenWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val app = context.applicationContext as TodoApp
-        val palette = Palettes.byId(app.settings.current().themeId)
-        val tasks = app.repo.pending(limit = 3)
-        provideContent { WidgetBody(tasks, palette, compact = true) }
-    }
-}
-
-class TodoWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = TodoWidget()
-}
-
-class TodoLockScreenWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget = TodoLockScreenWidget()
-}
-
-class ToggleTaskAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[TaskIdKey] ?: return
-        (context.applicationContext as TodoApp).repo.toggleById(id)
-    }
-}
-
-@Composable
-private fun WidgetBody(tasks: List<TodoEntity>, palette: Palette, compact: Boolean) {
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(ColorProvider(palette.bg))
-            .cornerRadius(if (compact) 12.dp else 18.dp)
-            .padding(if (compact) 10.dp else 14.dp)
-            .clickable(actionStartActivity<MainActivity>())
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle?
     ) {
-        if (!compact) {
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Today",
-                    modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(
-                        color = ColorProvider(palette.onBg),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Text(
-                    text = "${tasks.size} left",
-                    style = TextStyle(
-                        color = ColorProvider(palette.onBg.copy(alpha = 0.55f)),
-                        fontSize = 11.sp
-                    )
-                )
-            }
-            Spacer(GlanceModifier.height(8.dp))
-        }
+        refreshAsync(context)
+    }
 
-        if (tasks.isEmpty()) {
-            Text(
-                text = "No tasks yet.\nTap to add from an image.",
-                style = TextStyle(
-                    color = ColorProvider(palette.onBg.copy(alpha = 0.6f)),
-                    fontSize = 12.sp
-                )
-            )
-        } else {
-            tasks.forEachIndexed { index, task ->
-                WidgetRow(task, palette, compact)
-                if (index != tasks.lastIndex) {
-                    Spacer(GlanceModifier.height(if (compact) 4.dp else 6.dp))
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_TOGGLE_TASK) {
+            val id = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+            if (id <= 0) return
+            val result = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    (context.applicationContext as TodoApp).repo.toggleById(id)
+                } finally {
+                    result.finish()
                 }
             }
         }
     }
-}
 
-@Composable
-private fun WidgetRow(task: TodoEntity, palette: Palette, compact: Boolean) {
-    Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .background(ColorProvider(palette.surface))
-            .cornerRadius(12.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CheckBox(
-            checked = task.done,
-            onCheckedChange = actionRunCallback<ToggleTaskAction>(
-                actionParametersOf(TaskIdKey to task.id)
-            ),
-            colors = CheckboxDefaults.colors(
-                palette.primary,
-                palette.onBg.copy(alpha = 0.4f)
-            )
-        )
-        Column(
-            modifier = GlanceModifier
-                .defaultWeight()
-                .padding(start = 6.dp)
-        ) {
-            Text(
-                text = task.title,
-                style = TextStyle(
-                    color = ColorProvider(if (task.done) palette.onBg.copy(alpha = 0.45f) else palette.onBg),
-                    fontSize = if (compact) 12.sp else 13.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                maxLines = 1
-            )
-            if (!compact) {
-                Text(
-                    text = task.time ?: "Anytime",
-                    style = TextStyle(
-                        color = ColorProvider(palette.onBg.copy(alpha = 0.5f)),
-                        fontSize = 10.sp
-                    )
-                )
+    private fun refreshAsync(context: Context) {
+        val result = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                renderAllWidgets(context)
+            } finally {
+                result.finish()
             }
         }
-        Text(
-            text = task.emoji,
-            style = TextStyle(fontSize = if (compact) 14.sp else 16.sp)
-        )
     }
+}
+
+class TodoWidgetProvider : BaseTodoWidgetProvider()
+
+class TodoLockWidgetProvider : BaseTodoWidgetProvider()
+
+/** Re-renders every placed widget from the DB + current theme. */
+suspend fun renderAllWidgets(context: Context) {
+    val app = context.applicationContext as TodoApp
+    val palette = Palettes.byId(app.settings.current().themeId)
+    val pending = app.repo.pendingAll()
+    val manager = AppWidgetManager.getInstance(context)
+    render(context, manager, TodoWidgetProvider::class.java, pending, palette, compact = false)
+    render(context, manager, TodoLockWidgetProvider::class.java, pending, palette, compact = true)
+}
+
+private fun render(
+    context: Context,
+    manager: AppWidgetManager,
+    providerClass: Class<*>,
+    pending: List<TodoEntity>,
+    palette: Palette,
+    compact: Boolean
+) {
+    val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
+    ids.forEach { widgetId ->
+        val options = manager.getAppWidgetOptions(widgetId)
+        val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            .takeIf { it > 0 } ?: if (compact) 110 else 250
+        val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            .takeIf { it > 0 } ?: if (compact) 110 else 150
+        val maxRows = if (compact) {
+            ((heightDp - 24) / 42).coerceIn(1, 3)
+        } else {
+            ((heightDp - 56) / 44).coerceIn(1, 6)
+        }
+        val views = buildViews(context, widgetId, pending.take(maxRows), palette, compact, maxRows)
+        manager.updateAppWidget(widgetId, views)
+    }
+}
+
+private fun buildViews(
+    context: Context,
+    widgetId: Int,
+    tasks: List<TodoEntity>,
+    palette: Palette,
+    compact: Boolean,
+    maxRows: Int
+): RemoteViews {
+    val views = RemoteViews(context.packageName, R.layout.widget_todo)
+    views.setInt(R.id.widget_bg, "setBackgroundColor", palette.bg.toArgb())
+    views.setOnClickPendingIntent(R.id.widget_root, launchAppIntent(context, widgetId))
+
+    views.setViewVisibility(R.id.widget_header, if (compact) View.GONE else View.VISIBLE)
+    views.setTextColor(R.id.widget_title, palette.onBg.toArgb())
+    views.setTextColor(R.id.widget_count, palette.onBg.copy(alpha = 0.55f).toArgb())
+    views.setTextViewText(R.id.widget_count, "${tasks.size} left")
+
+    views.removeAllViews(R.id.widget_rows)
+    if (tasks.isEmpty()) {
+        views.setViewVisibility(R.id.widget_empty, View.VISIBLE)
+        views.setTextColor(R.id.widget_empty, palette.onBg.copy(alpha = 0.6f).toArgb())
+        return views
+    }
+    views.setViewVisibility(R.id.widget_empty, View.GONE)
+
+    tasks.take(maxRows).forEach { task ->
+        val row = RemoteViews(context.packageName, R.layout.widget_todo_row)
+        row.setInt(R.id.row_root, "setBackgroundColor", palette.surface.toArgb())
+        row.setTextViewText(R.id.row_title, task.title)
+        row.setTextColor(
+            R.id.row_title,
+            (if (task.done) palette.onBg.copy(alpha = 0.45f) else palette.onBg).toArgb()
+        )
+        row.setTextViewText(R.id.row_emoji, task.emoji)
+
+        row.setTextViewText(R.id.row_sub, scheduleLabel(task.date, task.time))
+        row.setTextColor(R.id.row_sub, palette.onBg.copy(alpha = 0.5f).toArgb())
+        row.setViewVisibility(R.id.row_sub, if (compact) View.GONE else View.VISIBLE)
+
+        if (task.done) {
+            row.setImageViewResource(R.id.row_check, R.drawable.widget_check_done)
+            row.setInt(R.id.row_check, "setColorFilter", palette.primary.toArgb())
+        } else {
+            row.setImageViewResource(R.id.row_check, R.drawable.widget_check_empty)
+            row.setInt(R.id.row_check, "setColorFilter", palette.onBg.copy(alpha = 0.4f).toArgb())
+        }
+
+        row.setOnClickPendingIntent(R.id.row_root, toggleIntent(context, task.id))
+        views.addView(R.id.widget_rows, row)
+    }
+    return views
+}
+
+private fun toggleIntent(context: Context, taskId: Long): PendingIntent {
+    val intent = Intent(context, TodoWidgetProvider::class.java).apply {
+        action = ACTION_TOGGLE_TASK
+        putExtra(EXTRA_TASK_ID, taskId)
+    }
+    return PendingIntent.getBroadcast(
+        context,
+        taskId.toInt(),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+}
+
+private fun launchAppIntent(context: Context, widgetId: Int): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    return PendingIntent.getActivity(
+        context,
+        widgetId,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 }

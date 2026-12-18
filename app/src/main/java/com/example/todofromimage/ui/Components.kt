@@ -1,19 +1,16 @@
 package com.example.todofromimage.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -31,7 +28,8 @@ fun TopBar(
     title: String?,
     palette: Palette,
     onBack: (() -> Unit)? = null,
-    onSettings: (() -> Unit)? = null
+    onSettings: (() -> Unit)? = null,
+    onWidget: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -50,6 +48,11 @@ fun TopBar(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp
                 )
+            }
+        }
+        if (onWidget != null) {
+            IconButton(onClick = onWidget) {
+                Icon(Icons.Rounded.Widgets, contentDescription = "Add widget", tint = palette.onBg)
             }
         }
         if (onSettings != null) {
@@ -81,33 +84,5 @@ fun EmojiTile(emoji: String, palette: Palette, size: Int = 44) {
         contentAlignment = Alignment.Center
     ) {
         Text(text = emoji, fontSize = (size * 0.42).sp)
-    }
-}
-
-@Composable
-fun PriorityDot(priority: Int, palette: Palette, label: Boolean = true) {
-    val color = when (priority) {
-        1 -> palette.primary
-        2 -> palette.secondary
-        else -> palette.tertiary
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(RoundedCornerShape(50))
-                .background(color)
-        )
-        if (label) {
-            Text(
-                text = when (priority) {
-                    1 -> "First priority"
-                    2 -> "Second priority"
-                    else -> "Third priority"
-                },
-                color = palette.onBg.copy(alpha = 0.55f),
-                fontSize = 11.sp
-            )
-        }
     }
 }

@@ -8,8 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -125,7 +126,7 @@ private fun Analyzing(palette: Palette) {
             fontSize = 16.sp
         )
         Text(
-            text = "The AI is picking out the important tasks.",
+            text = "The AI is picking out the important tasks and dates.",
             color = palette.onBg.copy(alpha = 0.55f),
             fontSize = 12.sp
         )
@@ -167,7 +168,7 @@ private fun PickPanel(
                 fontSize = 20.sp
             )
             Text(
-                text = "Snap a whiteboard, schedule, note, receipt or screenshot. I'll turn it into a to-do list.",
+                text = "Snap a whiteboard, schedule, note, receipt or screenshot. I'll turn it into a to-do list with dates and reminders.",
                 color = palette.onBg.copy(alpha = 0.55f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 8.dp)
@@ -234,48 +235,58 @@ private fun DraftList(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "${drafts.size} task${if (drafts.size == 1) "" else "s"} found — edit anything before saving.",
+            text = "${drafts.size} task${if (drafts.size == 1) "" else "s"} found — edit anything before saving. Tasks with a date or time get a notification.",
             color = palette.onBg.copy(alpha = 0.55f),
             fontSize = 12.sp
         )
 
         drafts.forEachIndexed { index, draft ->
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(palette.surface)
                     .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                PriorityDot(draft.priority, palette, label = false)
-                OutlinedTextField(
-                    value = draft.title,
-                    onValueChange = { value ->
-                        vm.updateDraft(index) { it.copy(title = value) }
-                    },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-                    colors = fieldColors
-                )
-                OutlinedTextField(
-                    value = draft.time.orEmpty(),
-                    onValueChange = { value ->
-                        vm.updateDraft(index) { it.copy(time = value.ifBlank { null }) }
-                    },
-                    modifier = Modifier.width(78.dp),
-                    singleLine = true,
-                    placeholder = { Text("HH:mm", fontSize = 11.sp, color = palette.onBg.copy(alpha = 0.35f)) },
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
-                    colors = fieldColors
-                )
-                IconButton(onClick = { vm.removeDraft(index) }) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Remove",
-                        tint = palette.onBg.copy(alpha = 0.4f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = draft.title,
+                        onValueChange = { value -> vm.updateDraft(index) { it.copy(title = value) } },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 14.sp),
+                        colors = fieldColors
+                    )
+                    IconButton(onClick = { vm.removeDraft(index) }) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Remove",
+                            tint = palette.onBg.copy(alpha = 0.4f)
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft.date.orEmpty(),
+                        onValueChange = { value -> vm.updateDraft(index) { it.copy(date = value.ifBlank { null }) } },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("Date (YYYY-MM-DD)", fontSize = 11.sp, color = palette.onBg.copy(alpha = 0.35f)) },
+                        textStyle = TextStyle(fontSize = 13.sp),
+                        colors = fieldColors
+                    )
+                    OutlinedTextField(
+                        value = draft.time.orEmpty(),
+                        onValueChange = { value -> vm.updateDraft(index) { it.copy(time = value.ifBlank { null }) } },
+                        modifier = Modifier.width(96.dp),
+                        singleLine = true,
+                        placeholder = { Text("HH:mm", fontSize = 11.sp, color = palette.onBg.copy(alpha = 0.35f)) },
+                        textStyle = TextStyle(fontSize = 13.sp),
+                        colors = fieldColors
                     )
                 }
             }
