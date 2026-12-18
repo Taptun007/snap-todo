@@ -9,21 +9,22 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
-import androidx.glance.action.actionRunCallback
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.CheckBox
-import androidx.glance.appwidget.CheckBoxDefaults
+import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -142,9 +143,9 @@ private fun WidgetRow(task: TodoEntity, palette: Palette, compact: Boolean) {
             onCheckedChange = actionRunCallback<ToggleTaskAction>(
                 actionParametersOf(TaskIdKey to task.id)
             ),
-            colors = CheckBoxDefaults.colors(
-                checkedColor = palette.primary,
-                uncheckedColor = palette.onBg.copy(alpha = 0.4f)
+            colors = CheckboxDefaults.colors(
+                palette.primary,
+                palette.onBg.copy(alpha = 0.4f)
             )
         )
         Column(

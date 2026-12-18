@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.glance.appwidget.updateAll
 import com.example.todofromimage.ai.TaskDraft
 import com.example.todofromimage.widget.TodoLockScreenWidget
 import com.example.todofromimage.widget.TodoWidget
