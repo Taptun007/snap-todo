@@ -1,0 +1,128 @@
+package com.example.todofromimage.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.todofromimage.TodoApp
+import com.example.todofromimage.ai.OpenRouter
+import com.example.todofromimage.ai.ORModel
+import com.example.todofromimage.ai.TaskDraft
+import com.example.todofromimage.data.Settings
+import com.example.todofromimage.data.TodoEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import kotlin.math.max
+
+data class AddUiState(
+    val drafts: List<TaskDraft> = emptyList(),
+    val analyzing: Boolean = false,
+    val error: String? = null
+)
+
+class TodoViewModel(app: Application) : AndroidViewModel(app) {
+    private val todoApp = app as TodoApp
+    private val repo = todoApp.repo
+    private val settingsRepo = todoApp.settings
+
+    val tasks = repo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val settings = settingsRepo.flow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+
+    var addState by mutableStateOf(AddUiState())
+        private set
+
+    fun analyzeUri(uri: Uri) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            addState = AddUiState(analyzing = true)
+            runCatching {
+                val bitmap = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                        ?: error("Could not read that image.")
+                }
+                val base64 = withContext(Dispatchers.Default) { bitmap.toBase64Jpeg() }
+                val current = settingsRepo.current()
+                if (current.apiKey.isBlank()) {
+                    error("Add your OpenRouter API key in Settings first.")
+                }
+                OpenRouter(current.apiKey).extractTasks(base64, current.model)
+            }.onSuccess { drafts ->
+                addState = if (drafts.isEmpty()) {
+                    AddUiState(error = "No actionable tasks found in that image.")
+                } else {
+                    AddUiState(drafts = drafts)
+                }
+            }.onFailure { e ->
+                addState = AddUiState(error = e.message ?: "Something went wrong.")
+            }
+        }
+    }
+
+    fun updateDraft(index: Int, transform: (TaskDraft) -> TaskDraft) {
+        addState = addState.copy(
+            drafts = addState.drafts.mapIndexed { i, draft -> if (i == index) transform(draft) else draft }
+        )
+    }
+
+    fun removeDraft(index: Int) {
+        addState = addState.copy(drafts = addState.drafts.filterIndexed { i, _ -> i != index })
+    }
+
+    fun saveDrafts(onSaved: () -> Unit = {}) {
+        val drafts = addState.drafts
+        if (drafts.isEmpty()) return
+        viewModelScope.launch {
+            repo.insert(drafts)
+            addState = AddUiState()
+            onSaved()
+        }
+    }
+
+    fun resetAdd() {
+        addState = AddUiState()
+    }
+
+    fun toggle(task: TodoEntity) = viewModelScope.launch { repo.toggle(task) }
+
+    fun delete(task: TodoEntity) = viewModelScope.launch { repo.delete(task) }
+
+    fun setApiKey(key: String) = viewModelScope.launch { settingsRepo.setApiKey(key) }
+
+    fun setModel(model: String) = viewModelScope.launch { settingsRepo.setModel(model) }
+
+    fun setTheme(id: String) = viewModelScope.launch {
+        settingsRepo.setTheme(id)
+        repo.refreshWidgets()
+    }
+
+    suspend fun loadFreeModels(): List<ORModel> {
+        val current = settingsRepo.current()
+        require(current.apiKey.isNotBlank()) { "Save your API key first." }
+        return OpenRouter(current.apiKey).freeVisionModels()
+    }
+}
+
+private fun Bitmap.toBase64Jpeg(maxDim: Int = 1024): String {
+    val largest = max(width, height)
+    val scaled = if (largest > maxDim) {
+        Bitmap.createScaledBitmap(this, width * maxDim / largest, height * maxDim / largest, true)
+    } else {
+        this
+    }
+    val out = ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+}

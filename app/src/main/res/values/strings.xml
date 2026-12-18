@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snap Todo</string>
+    <string name="widget_name">Snap Todo</string>
+    <string name="lockscreen_widget_name">Snap Todo Lock Screen</string>
+    <string name="widget_description">Your AI-extracted tasks at a glance</string>
+</resources>
