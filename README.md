@@ -42,7 +42,9 @@ app/src/main/res/xml/        Widget provider info
 
 ## Notes / limits
 
-- Free models on OpenRouter are rate-limited (roughly 50 requests/day under $10 credits, 1000/day with $10+ credits) and can be retired at any time; the app tries the saved model, then `openrouter/free`, then other live free vision models.
+- Free models on OpenRouter are rate-limited (roughly 50 requests/day under $10 credits, 1000/day with $10+ credits) and can be retired at any time; the app tries the saved model, then other live free vision models, then `openrouter/free`.
+- If a provider has a temporary outage, the app keeps your last photo and shows **Try again** instead of making you pick it again.
+- The home screen checks GitHub releases on launch and shows an **Update available** banner with the new APK link.
 - The AI prompt caps output at 10 tasks per image and extracts dates (`YYYY-MM-DD`) and times (`HH:mm`) when visible; those schedule notifications.
 - Tasks with a date or time notify you via a local Android notification channel (`Task reminders`).
 - No API key is bundled — the key lives only in local DataStore on the device.

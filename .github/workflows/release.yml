@@ -60,11 +60,9 @@ jobs:
             --notes "Auto-built APK from commit ${{ github.sha }}.
 
           What's new:
-          - Tasks now pick up dates (not just times) from photos, and date/time reminders notify you.
-          - Widgets rebuilt with a native home-screen widget that shows in every launcher's widget picker, plus a one-tap 'pin widget' button in the app.
-          - Priority removed everywhere.
-
-          If you installed an earlier build, uninstall it once (old builds used a different signing key), then install this and all future updates will install straight over it.
+          - AI tries current free vision models first, then the free router, and shows a Try again button after provider hiccups.
+          - In-app update banner appears when a newer release is published.
+          - Cleaner errors for provider outages, rate limits and OpenRouter privacy blocks.
 
           Download \`snap-todo.apk\` and install on Android 8.0+ (enable 'Install unknown apps' if asked).
 

@@ -16,6 +16,8 @@ import com.example.todofromimage.ai.ORModel
 import com.example.todofromimage.ai.TaskDraft
 import com.example.todofromimage.data.Settings
 import com.example.todofromimage.data.TodoEntity
+import com.example.todofromimage.update.UpdateChecker
+import com.example.todofromimage.update.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -44,8 +46,18 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     var addState by mutableStateOf(AddUiState())
         private set
 
+    var update by mutableStateOf<UpdateInfo?>(null)
+        private set
+
+    private var lastUri: Uri? = null
+
+    init {
+        viewModelScope.launch { update = UpdateChecker.check(getApplication<Application>()) }
+    }
+
     fun analyzeUri(uri: Uri) {
         val context = getApplication<Application>()
+        lastUri = uri
         viewModelScope.launch {
             addState = AddUiState(analyzing = true)
             runCatching {
@@ -88,13 +100,20 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         if (drafts.isEmpty()) return
         viewModelScope.launch {
             repo.insert(drafts)
+            lastUri = null
             addState = AddUiState()
             onSaved()
         }
     }
 
     fun resetAdd() {
+        lastUri = null
         addState = AddUiState()
+    }
+
+    /** Re-runs the last picked image after a provider/rate-limit failure. */
+    fun retry() {
+        lastUri?.let(::analyzeUri)
     }
 
     fun toggle(task: TodoEntity) = viewModelScope.launch { repo.toggle(task) }

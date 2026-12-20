@@ -3,7 +3,6 @@ package com.example.todofromimage.ai
 import com.example.todofromimage.util.cleanDate
 import com.example.todofromimage.util.cleanTime
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -67,9 +66,7 @@ Rules:
 /** Tasks plus the model that actually worked. */
 data class Extraction(val drafts: List<TaskDraft>, val model: String)
 
-class OpenRouterException(val status: Int, message: String) : Exception(message) {
-    val retryable: Boolean get() = status == 429 || status >= 500
-}
+class OpenRouterException(val status: Int, message: String) : Exception(message)
 
 class OpenRouter(private val apiKey: String) {
     private val client = OkHttpClient.Builder()
@@ -106,38 +103,45 @@ class OpenRouter(private val apiKey: String) {
 
     /**
      * Free models are retired and rate-limited constantly, so a saved model that
-     * worked yesterday can 404 today. Try the saved model, the free router, then
-     * every other live free vision model before giving up.
+     * worked yesterday can 404 today. Try the saved model, every other live free
+     * vision model, then the free router (which can land on a flaky provider).
      */
     suspend fun extractWithFallback(base64Jpeg: String, preferred: String): Extraction {
         val candidates = LinkedHashSet<String>()
         preferred.trim().takeIf { it.isNotEmpty() }?.let(candidates::add)
+        runCatching { freeVisionModels() }
+            .getOrDefault(emptyList())
+            .filter { it.id != FREE_ROUTER }
+            .forEach { candidates += it.id }
         candidates += FREE_ROUTER
-        runCatching { freeVisionModels() }.getOrDefault(emptyList()).forEach { candidates += it.id }
 
         var lastError: Exception? = null
+        var privacyBlocked = false
         for (model in candidates.take(6)) {
-            for (attempt in 0..1) {
-                try {
-                    return Extraction(extractTasks(base64Jpeg, model), model)
-                } catch (e: OpenRouterException) {
-                    lastError = e
-                    if (e.status == 401 || e.status == 403) throw e
-                    if (!e.retryable) break
-                    if (attempt == 0) delay(2_000)
-                } catch (e: Exception) {
-                    lastError = e
-                    if (attempt == 0) delay(1_000)
+            try {
+                return Extraction(extractTasks(base64Jpeg, model), model)
+            } catch (e: OpenRouterException) {
+                if (e.status == 401 || e.status == 403) throw e
+                if (e.message?.contains("privacy settings", ignoreCase = true) == true) {
+                    privacyBlocked = true
                 }
+                lastError = e
+            } catch (e: Exception) {
+                lastError = e
             }
         }
 
+        if (privacyBlocked) {
+            throw IllegalStateException(
+                "OpenRouter is blocking free models: enable free endpoints at openrouter.ai/settings/privacy, then tap Try again."
+            )
+        }
         val detail = lastError?.message?.takeIf { it.isNotBlank() }
         throw IllegalStateException(
             buildString {
                 append("No free vision model could read that image.")
                 if (detail != null) append(" Last error: ").append(detail)
-                append(" Free models change and are rate-limited often — wait a minute and retry, or add $10 credit to OpenRouter for 1000 free requests/day.")
+                append(" Free providers are unstable — tap Try again in a minute, or add $10 credit to OpenRouter for 1000 free requests/day.")
             }
         )
     }
@@ -191,15 +195,18 @@ class OpenRouter(private val apiKey: String) {
             parseTasks(content)
         }
 
-    private fun httpMessage(code: Int, body: String): String = when (code) {
-        401, 403 -> "API key rejected. Check it in Settings."
-        402 -> "That model needs credits. Choose a free model."
-        404 -> if (body.contains("data policy", ignoreCase = true) || body.contains("privacy", ignoreCase = true)) {
+    private fun httpMessage(code: Int, body: String): String = when {
+        code == 401 || code == 403 -> "API key rejected. Check it in Settings."
+        code == 402 -> "That model needs credits. Choose a free model."
+        code == 404 -> if (body.contains("data policy", ignoreCase = true) ||
+            body.contains("privacy", ignoreCase = true)
+        ) {
             "OpenRouter blocked free models by your privacy settings. Enable free endpoints at openrouter.ai/settings/privacy."
         } else {
             "That model is no longer available."
         }
-        429 -> "Free models are rate-limited right now."
+        code == 429 -> "Free models are rate-limited right now."
+        code >= 500 -> "A free provider is temporarily down ($code)."
         else -> "AI request failed ($code): ${body.take(200)}"
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -103,7 +104,8 @@ fun AddTaskScreen(vm: TodoViewModel, palette: Palette, onBack: () -> Unit) {
                     gallery.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
-                }
+                },
+                onRetry = if (state.error != null) vm::retry else null
             )
         }
     }
@@ -138,7 +140,8 @@ private fun PickPanel(
     palette: Palette,
     error: String?,
     onCamera: () -> Unit,
-    onGallery: () -> Unit
+    onGallery: () -> Unit,
+    onRetry: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -185,6 +188,9 @@ private fun PickPanel(
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            if (onRetry != null) {
+                ActionButton("Try again", Icons.Rounded.Refresh, palette, onRetry)
+            }
         }
     }
 }

@@ -3,6 +3,8 @@ package com.example.todofromimage.ui
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.todofromimage.data.TodoEntity
 import com.example.todofromimage.theme.Palette
+import com.example.todofromimage.update.UpdateInfo
 import com.example.todofromimage.util.scheduleLabel
 import com.example.todofromimage.widget.TodoWidgetProvider
 
@@ -54,6 +58,7 @@ fun HomeScreen(
     onSettings: () -> Unit
 ) {
     val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val update = vm.update
     val context = LocalContext.current
     val pending = tasks.count { !it.done }
     val done = tasks.count { it.done }
@@ -85,6 +90,12 @@ fun HomeScreen(
                     onSettings = onSettings,
                     onWidget = { requestPinWidget(context) }
                 )
+            }
+
+            if (update != null) {
+                item {
+                    UpdateBanner(update, palette) { openUpdate(context, update.downloadUrl) }
+                }
             }
 
             item {
@@ -219,6 +230,47 @@ private fun EmptyState(palette: Palette, onAdd: () -> Unit) {
             fontSize = 12.sp
         )
     }
+}
+
+@Composable
+private fun UpdateBanner(update: UpdateInfo, palette: Palette, onDownload: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(palette.surfaceAlt)
+            .clickable(onClick = onDownload)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            Icons.Rounded.Download,
+            contentDescription = null,
+            tint = palette.primary,
+            modifier = Modifier.size(24.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Update available: ${update.tag}",
+                color = palette.onBg,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Text(
+                text = "Tap to download the new APK",
+                color = palette.onBg.copy(alpha = 0.55f),
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+private fun openUpdate(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+        .onFailure { Toast.makeText(context, "Open this link: $url", Toast.LENGTH_LONG).show() }
 }
 
 /** Pins the widget straight to the home screen (Android 8+), or explains where to find it. */
