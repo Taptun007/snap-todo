@@ -16,7 +16,7 @@ data class Settings(
     val themeId: String = "midnight"
 ) {
     companion object {
-        const val DEFAULT_MODEL = "google/gemini-2.0-flash-exp:free"
+        const val DEFAULT_MODEL = "openrouter/free"
     }
 }
 

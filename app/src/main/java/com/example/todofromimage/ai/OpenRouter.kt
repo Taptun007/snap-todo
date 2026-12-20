@@ -3,6 +3,7 @@ package com.example.todofromimage.ai
 import com.example.todofromimage.util.cleanDate
 import com.example.todofromimage.util.cleanTime
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -48,6 +49,8 @@ data class ORPricing(val prompt: String = "0", val completion: String = "0")
 @Serializable
 private data class ModelList(val data: List<ORModel> = emptyList())
 
+private const val FREE_ROUTER = "openrouter/free"
+
 private const val SYSTEM_PROMPT = """
 You are a task extractor. Read the image and extract the most important actionable to-do items.
 Rules:
@@ -60,6 +63,13 @@ Rules:
 - Max 10 items. Skip logos, decoration, headers and anything not actionable.
 - If there is nothing actionable, return [].
 """
+
+/** Tasks plus the model that actually worked. */
+data class Extraction(val drafts: List<TaskDraft>, val model: String)
+
+class OpenRouterException(val status: Int, message: String) : Exception(message) {
+    val retryable: Boolean get() = status == 429 || status >= 500
+}
 
 class OpenRouter(private val apiKey: String) {
     private val client = OkHttpClient.Builder()
@@ -92,6 +102,44 @@ class OpenRouter(private val apiKey: String) {
                     model.architecture?.input_modalities?.contains("image") == true
             }
             .sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * Free models are retired and rate-limited constantly, so a saved model that
+     * worked yesterday can 404 today. Try the saved model, the free router, then
+     * every other live free vision model before giving up.
+     */
+    suspend fun extractWithFallback(base64Jpeg: String, preferred: String): Extraction {
+        val candidates = LinkedHashSet<String>()
+        preferred.trim().takeIf { it.isNotEmpty() }?.let(candidates::add)
+        candidates += FREE_ROUTER
+        runCatching { freeVisionModels() }.getOrDefault(emptyList()).forEach { candidates += it.id }
+
+        var lastError: Exception? = null
+        for (model in candidates.take(6)) {
+            for (attempt in 0..1) {
+                try {
+                    return Extraction(extractTasks(base64Jpeg, model), model)
+                } catch (e: OpenRouterException) {
+                    lastError = e
+                    if (e.status == 401 || e.status == 403) throw e
+                    if (!e.retryable) break
+                    if (attempt == 0) delay(2_000)
+                } catch (e: Exception) {
+                    lastError = e
+                    if (attempt == 0) delay(1_000)
+                }
+            }
+        }
+
+        val detail = lastError?.message?.takeIf { it.isNotBlank() }
+        throw IllegalStateException(
+            buildString {
+                append("No free vision model could read that image.")
+                if (detail != null) append(" Last error: ").append(detail)
+                append(" Free models change and are rate-limited often — wait a minute and retry, or add $10 credit to OpenRouter for 1000 free requests/day.")
+            }
+        )
     }
 
     suspend fun extractTasks(base64Jpeg: String, model: String): List<TaskDraft> =
@@ -131,7 +179,7 @@ class OpenRouter(private val apiKey: String) {
                 .execute()
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                error("AI request failed (${response.code}): ${text.take(300)}")
+                throw OpenRouterException(response.code, httpMessage(response.code, text))
             }
 
             val content = Json { ignoreUnknownKeys = true }
@@ -143,6 +191,18 @@ class OpenRouter(private val apiKey: String) {
             parseTasks(content)
         }
 
+    private fun httpMessage(code: Int, body: String): String = when (code) {
+        401, 403 -> "API key rejected. Check it in Settings."
+        402 -> "That model needs credits. Choose a free model."
+        404 -> if (body.contains("data policy", ignoreCase = true) || body.contains("privacy", ignoreCase = true)) {
+            "OpenRouter blocked free models by your privacy settings. Enable free endpoints at openrouter.ai/settings/privacy."
+        } else {
+            "That model is no longer available."
+        }
+        429 -> "Free models are rate-limited right now."
+        else -> "AI request failed ($code): ${body.take(200)}"
+    }
+
     private fun parseTasks(raw: String): List<TaskDraft> {
         val start = raw.indexOf('[')
         val end = raw.lastIndexOf(']')
@@ -151,7 +211,7 @@ class OpenRouter(private val apiKey: String) {
         val parsed = runCatching {
             Json { ignoreUnknownKeys = true; isLenient = true }
                 .decodeFromString<List<TaskDraft>>(array)
-        }.getOrElse { error("Could not read tasks from the AI reply. Try another model.") }
+        }.getOrElse { error("Could not read tasks from the AI reply.") }
 
         return parsed
             .filter { it.title.isNotBlank() }

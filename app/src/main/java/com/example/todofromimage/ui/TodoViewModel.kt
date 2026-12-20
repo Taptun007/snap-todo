@@ -58,12 +58,14 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
                 if (current.apiKey.isBlank()) {
                     error("Add your OpenRouter API key in Settings first.")
                 }
-                OpenRouter(current.apiKey).extractTasks(base64, current.model)
-            }.onSuccess { drafts ->
-                addState = if (drafts.isEmpty()) {
+                OpenRouter(current.apiKey).extractWithFallback(base64, current.model) to current.model
+            }.onSuccess { (result, preferredModel) ->
+                // Remember the model that actually worked, so a retired model self-heals.
+                if (result.model != preferredModel) settingsRepo.setModel(result.model)
+                addState = if (result.drafts.isEmpty()) {
                     AddUiState(error = "No actionable tasks found in that image.")
                 } else {
-                    AddUiState(drafts = drafts)
+                    AddUiState(drafts = result.drafts)
                 }
             }.onFailure { e ->
                 addState = AddUiState(error = e.message ?: "Something went wrong.")

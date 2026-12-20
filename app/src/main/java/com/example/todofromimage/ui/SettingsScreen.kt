@@ -112,7 +112,7 @@ fun SettingsScreen(vm: TodoViewModel, palette: Palette, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         SectionLabel("Model", palette)
         Text(
-            text = "Only free, vision-capable models are listed.",
+            text = "Only free, vision-capable models are listed. Free models change and are rate-limited often — Snap Todo falls back to the free router automatically.",
             color = palette.onBg.copy(alpha = 0.5f),
             fontSize = 11.sp
         )

@@ -5,7 +5,7 @@ Android app (Kotlin + Jetpack Compose) that turns any image into a to-do list us
 ## What it does
 
 1. Tap **+** → take a photo or pick from gallery.
-2. The image goes to a free OpenRouter vision model, which extracts the important tasks as JSON (title, time, emoji, priority).
+2. The image goes to a free OpenRouter vision model (default: `openrouter/free`), which extracts the important tasks as JSON (title, date, time, emoji). If the selected model is retired or rate-limited, the app retries the free router and other live free vision models automatically.
 3. Review/edit the tasks, hit **Save**.
 4. Tasks appear in the app and in the widgets. Ticking a checkbox in the widget updates the app too.
 
@@ -16,7 +16,7 @@ Android app (Kotlin + Jetpack Compose) that turns any image into a to-do list us
 3. Run on a device/emulator with Android 8.0+ (API 26+). Lock-screen widget needs Android 14+.
 4. In the app → **Settings**:
    - Paste an OpenRouter API key (free at https://openrouter.ai/keys).
-   - Tap **Load free models** — only models with `prompt = 0` and `completion = 0` **and** image input are listed. Pick one.
+   - Tap **Load free models** — only models with `prompt = 0` and `completion = 0` **and** image input are listed. Pick one (or leave the default `openrouter/free` router).
    - Pick a **theme** template (5 palettes). It applies to both app and widgets.
 5. Add the widget: long-press home screen → Widgets → **Snap Todo**.
    Lock screen (Android 14+): lock screen customization → add **Snap Todo Lock Screen** (2×2, shows up to 3 tasks).
@@ -36,13 +36,14 @@ app/src/main/java/com/example/todofromimage/
   ai/OpenRouter.kt           Free-model listing + image → JSON tasks
   theme/Palette.kt           5 palette templates + Material theme
   ui/                        Home, Add-from-image, Settings, ViewModel
-  widget/TodoWidget.kt       Glance home + lock-screen widgets
+  widget/TodoWidget.kt       Native RemoteViews home + lock-screen widgets
 app/src/main/res/xml/        Widget provider info
 ```
 
 ## Notes / limits
 
-- Free models on OpenRouter are rate-limited and can be retired; use **Load free models** to pick a current one.
-- The AI prompt caps output at 10 tasks per image and only accepts times it can see (`HH:mm`).
+- Free models on OpenRouter are rate-limited (roughly 50 requests/day under $10 credits, 1000/day with $10+ credits) and can be retired at any time; the app tries the saved model, then `openrouter/free`, then other live free vision models.
+- The AI prompt caps output at 10 tasks per image and extracts dates (`YYYY-MM-DD`) and times (`HH:mm`) when visible; those schedule notifications.
+- Tasks with a date or time notify you via a local Android notification channel (`Task reminders`).
 - No API key is bundled — the key lives only in local DataStore on the device.
 - Images are downscaled to max 1024px JPEG before upload.
